@@ -1,0 +1,473 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Take the Wheel 시연 테스트</title>
+<style>
+/* VOICE: 조용한 밤 드라이브, 테스트용 / IDEA: 차 안 1인칭 / PICTURE: 전체 화면 3D
+   COLOUR: 밤 남색, 흰 자막, 하늘색 강조 / TYPE: 시스템 고딕 / LAYOUT: 화면 위에 얇은 HUD */
+:root{color-scheme:dark;--ink:#f3f5fa;--quiet:#a9b2c6;--accent:#5ab8ff;--panel:rgba(12,16,28,.72)}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0;height:100%;background:#1d2540;color:var(--ink);overflow:hidden;font:15px/1.5 -apple-system,"Apple SD Gothic Neo","Malgun Gothic",sans-serif}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+canvas#c{position:fixed;inset:0;width:100%;height:100%;display:block;cursor:grab}
+canvas#c.drag{cursor:grabbing}
+.hud{position:fixed;pointer-events:none}
+</style>
+</head>
+<body>
+<canvas id="c"></canvas>
+
+<style>
+#top{top:14px;left:16px;right:16px;display:flex;gap:12px;align-items:center;flex-wrap:wrap}
+#top b{font-size:14px;letter-spacing:.01em;background:var(--panel);padding:6px 12px;border-radius:999px}
+#steps{display:flex;gap:6px;flex-wrap:wrap}
+#steps span{font-size:12.5px;padding:5px 10px;border-radius:999px;background:var(--panel);color:var(--quiet)}
+#steps span.on{background:var(--accent);color:#06121f;font-weight:600}
+#mute{margin-left:auto;font-size:12.5px;background:var(--panel);padding:5px 10px;border-radius:999px;color:var(--quiet)}
+</style>
+<div id="top" class="hud"><b>Take the Wheel · 시연 테스트</b><div id="steps"></div><span id="mute">소리 켜짐 (M)</span></div>
+
+<style>
+#sub{left:50%;bottom:64px;transform:translateX(-50%);width:min(760px,calc(100% - 32px));text-align:center}
+#sub .box{display:inline-block;background:var(--panel);padding:12px 20px;border-radius:12px;font-size:19px;line-height:1.45;opacity:0;transition:opacity .25s}
+#sub .box.on{opacity:1}
+#sub .who{display:block;font-size:12.5px;color:var(--accent);font-weight:600;margin-bottom:2px}
+#hint{left:16px;bottom:16px;right:16px;font-size:12.5px;color:var(--quiet);display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap}
+#hint em{font-style:normal;color:var(--ink)}
+#cross{left:50%;top:50%;width:44px;height:44px;margin:-22px 0 0 -22px}
+#cross .dot{position:absolute;left:19px;top:19px;width:6px;height:6px;border-radius:50%;background:#fff;box-shadow:0 0 0 2px rgba(0,0,0,.35)}
+#toast{left:50%;top:22%;transform:translateX(-50%);background:var(--panel);padding:8px 16px;border-radius:999px;font-size:14px;opacity:0;transition:opacity .3s}
+#toast.on{opacity:1}
+#fade{inset:0;background:#000;opacity:0;transition:opacity .8s}
+</style>
+<div id="sub" class="hud"><div class="box"><span class="who"></span><span class="txt"></span></div></div>
+<div id="cross" class="hud"><svg width="44" height="44" viewBox="0 0 44 44"><circle cx="22" cy="22" r="17" fill="none" stroke="rgba(255,255,255,.25)" stroke-width="3"/><circle id="ring" cx="22" cy="22" r="17" fill="none" stroke="#5ab8ff" stroke-width="3" stroke-linecap="round" transform="rotate(-90 22 22)" stroke-dasharray="106.8" stroke-dashoffset="106.8"/></svg><div class="dot"></div></div>
+<div id="toast" class="hud"></div>
+<div id="hint" class="hud"><span id="now">드래그로 둘러보기</span><span>드래그 둘러보기 · 클릭 또는 1.5초 바라보기로 선택 · <em>R</em> 처음부터 · <em>N</em> 다음 · <em>F</em> 정면 · <em>M</em> 소리 · <em>Q</em> 연결 창</span></div>
+<div id="fade" class="hud"></div>
+
+<style>
+#link{position:fixed;top:56px;right:16px;z-index:6;width:224px;background:rgba(12,16,28,.9);border-radius:12px;padding:10px 12px 12px;font-size:12.5px;color:var(--quiet)}
+#link .row{display:flex;align-items:center;gap:8px}
+#link .lamp{width:8px;height:8px;border-radius:50%;background:#f2c14e;flex:none}
+#link.ok .lamp{background:#4ade80}
+#link b{color:var(--ink);font-size:13px;flex:1}
+#link button{font:inherit;font-size:12px;border:0;border-radius:8px;background:rgba(255,255,255,.1);color:var(--ink);padding:4px 8px;cursor:pointer}
+#link .body{margin-top:10px}
+#link.ok .body,#link.min .body{display:none}
+#qr{display:block;width:100%;aspect-ratio:1;background:#fff;border-radius:8px;image-rendering:pixelated}
+#link p{margin:8px 0 0}
+#lcode{color:var(--ink);font-weight:600;letter-spacing:.08em}
+#lwarn{color:#ffb4a3}
+</style>
+<div id="link"><div class="row"><span class="lamp"></span><b id="lstat">연결 준비 중</b><button id="ltoggle" type="button">접기</button></div>
+  <div class="body"><img id="qr" alt="폰 연결용 QR 코드"><p>폰 카메라로 QR을 찍으면 폰으로 둘러보고 고를 수 있습니다.</p><p>코드 <span id="lcode">----</span></p><p id="lwarn"></p></div></div>
+
+<style>
+#start{position:fixed;inset:0;z-index:4;display:grid;place-items:center;background:rgba(10,13,24,.62);padding:24px}
+#start .card{max-width:440px;background:rgba(14,18,32,.92);border:1px solid rgba(255,255,255,.08);border-radius:16px;padding:28px 28px 24px}
+#start h1{margin:0 0 8px;font-size:32px;line-height:1.1}
+#start p{margin:0 0 14px;color:var(--quiet)}
+#start button{font:inherit;font-size:16px;font-weight:600;min-height:44px;padding:0 22px;border:0;border-radius:10px;background:var(--accent);color:#06121f;cursor:pointer}
+#start button:focus-visible{outline:3px solid #fff;outline-offset:2px}
+#start small{display:block;margin-top:14px;color:var(--quiet);font-size:12.5px}
+</style>
+<div id="start"><div class="card">
+  <h1>Take the Wheel</h1>
+  <p>조수석에 앉아 밤 도로를 달립니다. 마우스로 드래그해 둘러보고, 운전자와 대화한 뒤 선택지를 고르면 운전석으로 자리를 바꿉니다. 한 바퀴는 약 2분입니다.</p>
+  <button id="go" type="button">시작하기</button>
+  <small>폰으로 조작하려면 오른쪽 위 QR을 찍은 뒤 시작하세요. 연결하지 않으면 마우스로 조작합니다. 테스트용 그래픽과 임시 대사이며, 대사는 맥의 음성 합성으로 읽습니다.</small>
+</div></div>
+
+<script src="./peerjs.min.js"></script>
+<script src="./qrcode.js"></script>
+<script type="importmap">{"imports":{"three":"./three.module.min.js"}}</script>
+<script type="module">
+import * as THREE from 'three';
+{
+/* ===== 임시 대사: 여기만 고치면 됩니다 ===== */
+const SCRIPT = {
+  intro: [['', '밤 도로를 달리는 차 안입니다. 마우스로 드래그해서 주변을 둘러보세요.']],
+  talk: [
+    ['운전자', '오늘따라 길이 끝없이 이어지는 것 같네.'],
+    ['운전자', '너는 요즘 어때? 어디로 가고 있는지 알 것 같아?'],
+    ['운전자', '있잖아, 이번엔 네가 운전해 볼래?']
+  ],
+  question: '선택지를 바라보거나 클릭하세요',
+  a: { label: '좋아요, 제가 해볼게요', sub: '바라보거나 클릭', reply: '좋아. 차 세울게. 자리 바꾸자.' },
+  b: { label: '아직은 잘 모르겠어요', sub: '전시 버전에서 공개' },
+  ending: [
+    ['운전자', '이제 핸들은 네 거야. 가고 싶은 대로 가 봐.'],
+    ['', '체험이 끝났습니다. 잠시 후 처음으로 돌아갑니다.']
+  ]
+};
+const STEPS = ['인트로', '대화', '선택', '자리 바꾸기', '엔딩'];
+
+const $ = s => document.querySelector(s);
+const canvas = $('#c');
+const renderer = new THREE.WebGLRenderer({ canvas, antialias: true });
+renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+const scene = new THREE.Scene();
+const SKY = 0x1d2540;
+scene.background = new THREE.Color(SKY);
+scene.fog = new THREE.Fog(SKY, 20, 210);
+const camera = new THREE.PerspectiveCamera(72, 1, 0.05, 500);
+camera.rotation.order = 'YXZ';
+scene.add(new THREE.HemisphereLight(0x9aa8d8, 0x1c1c16, 1.5)); scene.add(new THREE.AmbientLight(0x8890a8, 0.5));
+const sun = new THREE.DirectionalLight(0xffd2a0, 0.7); sun.position.set(-30, 40, -60); scene.add(sun);
+
+const lam = c => new THREE.MeshLambertMaterial({ color: c });
+const glow = c => new THREE.MeshBasicMaterial({ color: c });
+
+/* 정적 배경: 땅, 산, 달 */
+const ground = new THREE.Mesh(new THREE.PlaneGeometry(800, 800), lam(0x283022));
+ground.rotation.x = -Math.PI / 2; scene.add(ground);
+for (let i = 0; i < 16; i++) {
+  const a = (i / 16) * Math.PI * 2, r = 170 + (i % 3) * 25, h = 25 + (i * 37 % 30);
+  const m = new THREE.Mesh(new THREE.ConeGeometry(45, h, 6), lam(0x2c3550));
+  m.position.set(Math.cos(a) * r, h / 2 - 1, Math.sin(a) * r); scene.add(m);
+}
+const moon = new THREE.Mesh(new THREE.SphereGeometry(6, 24, 16), new THREE.MeshBasicMaterial({ color: 0xfff1cf, fog: false }));
+moon.position.set(-70, 55, -220); scene.add(moon);
+
+/* 루프 도로: 조각을 뒤로 보내고 앞에 다시 붙인다 */
+const world = new THREE.Group(); scene.add(world);
+const SEG = 30, NSEG = 8, segs = [];
+const roadMat = lam(0x34353b), lineMat = glow(0xd9dce4), dashMat = glow(0xf2c14e);
+for (let i = 0; i < NSEG; i++) {
+  const g = new THREE.Group();
+  const road = new THREE.Mesh(new THREE.PlaneGeometry(7.4, SEG), roadMat);
+  road.rotation.x = -Math.PI / 2; road.position.y = 0.01; g.add(road);
+  for (const x of [-3.4, 3.4]) {
+    const e = new THREE.Mesh(new THREE.PlaneGeometry(0.12, SEG), lineMat);
+    e.rotation.x = -Math.PI / 2; e.position.set(x, 0.02, 0); g.add(e);
+  }
+  for (let k = 0; k < 3; k++) {
+    const d = new THREE.Mesh(new THREE.PlaneGeometry(0.15, 3.5), dashMat);
+    d.rotation.x = -Math.PI / 2; d.position.set(0, 0.02, -SEG / 2 + 5 + k * 10); g.add(d);
+  }
+  g.position.z = SEG - i * SEG; world.add(g); segs.push(g);
+}
+const props = [], GAP = 10, NPROP = 24;
+const trunk = lam(0x4a3a2c), leaf = lam(0x2f5a3a), pole = lam(0x55596a), bulb = glow(0xffd38a);
+for (let i = 0; i < NPROP; i++) {
+  const g = new THREE.Group(), side = i % 2 ? 1 : -1;
+  if (i % 4 < 2) {
+    const p = new THREE.Mesh(new THREE.CylinderGeometry(0.07, 0.09, 5, 8), pole); p.position.y = 2.5; g.add(p);
+    const arm = new THREE.Mesh(new THREE.BoxGeometry(1.2, 0.08, 0.08), pole); arm.position.set(-side * 0.55, 4.95, 0); g.add(arm);
+    const b = new THREE.Mesh(new THREE.SphereGeometry(0.18, 12, 8), bulb); b.position.set(-side * 1.1, 4.85, 0); g.add(b);
+    g.position.x = side * 4.4;
+  } else {
+    const t = new THREE.Mesh(new THREE.CylinderGeometry(0.15, 0.2, 1.4, 8), trunk); t.position.y = 0.7; g.add(t);
+    const c = new THREE.Mesh(new THREE.ConeGeometry(1.2, 3.4, 8), leaf); c.position.y = 2.9; g.add(c);
+    g.position.x = side * (7 + (i * 13 % 7));
+  }
+  g.position.z = 10 - i * GAP; world.add(g); props.push(g);
+}
+
+/* 차 실내 */
+const car = new THREE.Group(); scene.add(car);
+const dark = lam(0x2a2e38), seatM = lam(0x4a5163), dashM = lam(0x343844);
+const box = (w, h, d, x, y, z, m, parent = car) => { const o = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), m); o.position.set(x, y, z); parent.add(o); return o; };
+const bar = (a, b, t, m, parent = car) => {
+  const A = new THREE.Vector3(...a), B = new THREE.Vector3(...b), dir = B.clone().sub(A);
+  const o = new THREE.Mesh(new THREE.BoxGeometry(t, dir.length(), t), m);
+  o.position.copy(A).add(B).multiplyScalar(0.5);
+  o.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), dir.normalize()); parent.add(o); return o;
+};
+box(1.8, 0.05, 2.8, 0, 0.35, 0.3, dark);
+box(1.74, 0.36, 0.5, 0, 0.82, -0.95, dashM);
+box(0.3, 0.08, 0.02, -0.4, 1.02, -0.74, glow(0x2f8fe0));
+box(0.26, 0.12, 0.02, 0, 0.97, -0.69, glow(0x1f4f7a));
+box(1.6, 0.015, 0.04, 0, 1.005, -0.71, glow(0x5ab8ff));
+for (const s of [-1, 1]) {
+  bar([s * 0.82, 1.0, -1.0], [s * 0.72, 1.56, -0.42], 0.07, dark);
+  box(0.08, 0.66, 2.0, s * 0.89, 0.7, 0.25, dark);
+  box(0.08, 0.56, 0.08, s * 0.86, 1.3, 0.7, dark);
+  bar([s * 0.84, 1.03, 1.35], [s * 0.74, 1.56, 1.1], 0.08, dark);
+}
+box(1.6, 0.05, 1.6, 0, 1.58, 0.35, dark);
+box(1.7, 0.05, 0.06, 0, 1.03, -1.0, dark);
+const seatX = { driver: -0.4, passenger: 0.4 };
+for (const x of [-0.4, 0.4]) {
+  box(0.52, 0.15, 0.52, x, 0.5, 0.2, seatM);
+  const back = box(0.52, 0.72, 0.13, x, 0.9, 0.5, seatM); back.rotation.x = -0.15;
+  box(0.3, 0.2, 0.1, x, 1.33, 0.58, seatM);
+}
+box(1.6, 0.4, 0.5, 0, 0.6, 1.25, seatM);
+const wheelBase = new THREE.Group(); wheelBase.position.set(-0.4, 0.94, -0.5); wheelBase.rotation.x = 0.35; car.add(wheelBase);
+const wheel = new THREE.Group(); wheelBase.add(wheel);
+wheel.add(new THREE.Mesh(new THREE.TorusGeometry(0.19, 0.024, 10, 36), lam(0x111216)));
+box(0.36, 0.03, 0.02, 0, 0, 0, lam(0x2a2c33), wheel);
+box(0.03, 0.17, 0.02, 0, -0.085, 0, lam(0x2a2c33), wheel);
+box(0.08, 0.08, 0.04, 0, 0, 0, glow(0x5ab8ff), wheel);
+
+/* 운전자 마네킹 */
+const skin = lam(0xb9b0a4), shirt = lam(0x5b6b8c);
+const driver = new THREE.Group(); car.add(driver);
+const torso = new THREE.Mesh(new THREE.CapsuleGeometry(0.17, 0.32, 4, 10), shirt); torso.position.set(0, 0.92, 0.18); driver.add(torso);
+const head = new THREE.Mesh(new THREE.SphereGeometry(0.12, 20, 14), skin); head.position.set(0, 1.32, 0.14); driver.add(head);
+const arms = new THREE.Group(); driver.add(arms);
+for (const s of [-1, 1]) bar([s * 0.18, 1.12, 0.12], [s * 0.16, 0.95, -0.6], 0.07, shirt, arms);
+const placeDriver = seat => { driver.position.x = seatX[seat]; arms.visible = seat === 'driver'; };
+
+/* 선택지 패널 */
+const panelTex = (label, sub, locked) => {
+  const c = document.createElement('canvas'); c.width = 640; c.height = 220;
+  const g = c.getContext('2d');
+  g.fillStyle = locked ? 'rgba(36,40,54,0.88)' : 'rgba(255,255,255,0.94)';
+  if (g.roundRect) { g.beginPath(); g.roundRect(4, 4, 632, 212, 28); g.fill(); } else g.fillRect(4, 4, 632, 212);
+  g.textAlign = 'center';
+  g.fillStyle = locked ? '#8f98ab' : '#0d1220';
+  g.font = '700 50px -apple-system, "Apple SD Gothic Neo", "Malgun Gothic", sans-serif'; g.fillText(label, 320, 112);
+  g.fillStyle = locked ? '#8f98ab' : '#2b6fae';
+  g.font = '500 30px -apple-system, "Apple SD Gothic Neo", "Malgun Gothic", sans-serif'; g.fillText((locked ? '잠김 · ' : '') + sub, 320, 170);
+  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return t;
+};
+const mkPanel = (o, locked) => {
+  const m = new THREE.Mesh(new THREE.PlaneGeometry(0.9, 0.31), new THREE.MeshBasicMaterial({ map: panelTex(o.label, o.sub, locked), transparent: true, depthTest: false, fog: false }));
+  m.renderOrder = 10; m.visible = false; m.userData.locked = locked; scene.add(m); return m;
+};
+const panelA = mkPanel(SCRIPT.a, false), panelB = mkPanel(SCRIPT.b, true), panels = [panelA, panelB];
+
+/* 상태 */
+const seatPos = { passenger: new THREE.Vector3(0.4, 1.18, 0.2), driver: new THREE.Vector3(-0.4, 1.18, 0.2) };
+let seat = 'passenger', yaw = 0, pitch = -0.05, speed = 16, speedTarget = 16, steer = false, wheelAngle = 0, offX = 0;
+let choosing = null, dwell = 0, muted = false, runId = 0;
+/* 폰 연결 상태 */
+let phone = null, pRaw = null, yawZero = 0, started = false, steerSign = 1;
+const st = { step: -1, who: '', sub: '', subOn: false, choosing: false, steer: false };
+const wrap = a => Math.atan2(Math.sin(a), Math.cos(a));
+const live = () => !!(phone && phone.open && pRaw);
+const send = m => { if (phone && phone.open) { try { phone.send(m); } catch (e) {} } };
+const push = () => send({ t: 'state', ...st, stepName: STEPS[st.step] || '' });
+const keys = {}, skips = new Set();
+const ring = $('#ring'), RING = 106.8;
+
+$('#steps').innerHTML = STEPS.map(s => `<span>${s}</span>`).join('');
+const setStep = i => { [...$('#steps').children].forEach((el, k) => el.classList.toggle('on', k === i)); st.step = i; push(); };
+const now = t => { $('#now').textContent = t; };
+const sub = $('#sub .box');
+const showSub = (who, txt) => { sub.querySelector('.who').textContent = who; sub.querySelector('.who').style.display = who ? 'block' : 'none'; sub.querySelector('.txt').textContent = txt; sub.classList.add('on'); st.who = who; st.sub = txt; st.subOn = true; push(); };
+const hideSub = () => { sub.classList.remove('on'); st.subOn = false; push(); };
+let toastT;
+const toast = t => { const el = $('#toast'); el.textContent = t; el.classList.add('on'); clearTimeout(toastT); toastT = setTimeout(() => el.classList.remove('on'), 1800); send({ t: 'toast', text: t }); };
+
+const STOP = Symbol('stop');
+const guard = id => { if (id !== runId) throw STOP; };
+const wait = ms => new Promise(res => { const done = () => { clearTimeout(t); skips.delete(done); res(); }; const t = setTimeout(done, ms); skips.add(done); });
+const fade = async v => { $('#fade').style.opacity = v; await new Promise(r => setTimeout(r, 850)); };
+
+let voice = null;
+const pickVoice = () => { if (!('speechSynthesis' in window)) return; voice = speechSynthesis.getVoices().find(v => /^ko/i.test(v.lang)) || null; };
+if ('speechSynthesis' in window) { pickVoice(); speechSynthesis.onvoiceschanged = pickVoice; }
+const say = (who, text) => new Promise(res => {
+  showSub(who, text);
+  let fin = false;
+  const done = () => { if (fin) return; fin = true; clearTimeout(t); skips.delete(done); setTimeout(res, 350); };
+  const t = setTimeout(done, muted ? text.length * 110 + 1600 : text.length * 220 + 3000);
+  skips.add(done);
+  if (!muted && 'speechSynthesis' in window) {
+    try {
+      speechSynthesis.cancel();
+      const u = new SpeechSynthesisUtterance(text); u.lang = 'ko-KR'; if (voice) u.voice = voice;
+      u.pitch = who ? 0.9 : 1.05; u.onend = done; u.onerror = done; speechSynthesis.speak(u);
+    } catch (e) { /* 음성 없이 자막만 */ }
+  }
+});
+const placePanels = () => {
+  const p = seatPos[seat];
+  panelA.position.set(p.x - 0.5, 1.28, -1.7); panelB.position.set(p.x + 0.5, 1.28, -1.7);
+  for (const m of panels) m.lookAt(p.x, 1.18, 0.2);
+};
+const waitChoice = () => new Promise(res => { placePanels(); panels.forEach(m => { m.visible = true; m.scale.setScalar(1); }); dwell = 0; choosing = res; st.choosing = true; push(); });
+const choose = which => { if (!choosing) return; const r = choosing; choosing = null; st.choosing = false; push(); panels.forEach(m => m.visible = false); ring.style.strokeDashoffset = RING; if (navigator.vibrate) navigator.vibrate(30); r(which); };
+const goSeat = s => { seat = s; placeDriver(s === 'driver' ? 'passenger' : 'driver'); yaw = 0; pitch = -0.05; if (pRaw) yawZero = pRaw.y; };
+
+async function run(id) {
+  goSeat('passenger'); steer = false; st.steer = false; speedTarget = 16; offX = 0;
+  setStep(0); now('드래그로 둘러보기');
+  for (const [w, l] of SCRIPT.intro) { await say(w, l); guard(id); }
+  await wait(2500); guard(id);
+  setStep(1); now('운전자의 말을 들어 보세요');
+  for (const [w, l] of SCRIPT.talk) { await say(w, l); guard(id); }
+  setStep(2); now('선택지를 1.5초 바라보거나 클릭'); showSub('', SCRIPT.question);
+  await waitChoice(); guard(id);
+  await say('운전자', SCRIPT.a.reply); guard(id);
+  setStep(3); now('자리 바꾸는 중'); hideSub(); speedTarget = 0;
+  await wait(2200); guard(id);
+  await fade(1); guard(id);
+  goSeat('driver'); await wait(600); guard(id);
+  speedTarget = 16; await fade(0); guard(id);
+  steer = true; st.steer = true; setStep(4); now(live() ? '폰을 핸들처럼 좌우로 기울이기' : 'A·D 또는 ←→ 키로 핸들 돌리기');
+  await say(...SCRIPT.ending[0]); guard(id);
+  hideSub(); await wait(8000); guard(id);
+  await say(...SCRIPT.ending[1]); guard(id);
+  await wait(1500); guard(id);
+  restart();
+}
+function restart() {
+  runId++; choosing = null; st.choosing = false; panels.forEach(m => m.visible = false); ring.style.strokeDashoffset = RING;
+  skips.forEach(f => f()); skips.clear();
+  if ('speechSynthesis' in window) speechSynthesis.cancel();
+  $('#fade').style.opacity = 0; hideSub();
+  const id = runId; run(id).catch(e => { if (e !== STOP) console.error(e); });
+}
+
+/* 입력 */
+const ray = new THREE.Raycaster(), mouse = new THREE.Vector2(9, 9);
+let down = false, moved = 0, lx = 0, ly = 0;
+canvas.addEventListener('pointerdown', e => { down = true; moved = 0; lx = e.clientX; ly = e.clientY; canvas.classList.add('drag'); });
+addEventListener('pointermove', e => {
+  mouse.set(e.clientX / innerWidth * 2 - 1, -(e.clientY / innerHeight) * 2 + 1);
+  if (!down || live()) return;
+  const dx = e.clientX - lx, dy = e.clientY - ly; lx = e.clientX; ly = e.clientY; moved += Math.abs(dx) + Math.abs(dy);
+  yaw = Math.max(-2.6, Math.min(2.6, yaw - dx * 0.0042));
+  pitch = Math.max(-1.0, Math.min(0.9, pitch - dy * 0.0042));
+});
+addEventListener('pointerup', () => {
+  if (down && moved < 6 && choosing) {
+    ray.setFromCamera(mouse, camera);
+    const hit = ray.intersectObjects(panels.filter(m => m.visible))[0];
+    if (hit) hit.object.userData.locked ? toast('이 선택지는 전시 버전에서 공개됩니다') : choose('a');
+  }
+  down = false; canvas.classList.remove('drag');
+});
+addEventListener('keydown', e => {
+  const k = e.key.toLowerCase(); keys[k] = true;
+  if (k === 'r') restart();
+  if (k === 'n') next();
+  if (k === 'f') { yaw = 0; pitch = -0.05; if (pRaw) yawZero = pRaw.y; }
+  if (k === 'q') $('#link').classList.toggle('min');
+  if (k === 'i') { steerSign = -steerSign; toast(steerSign > 0 ? '폰 핸들 방향: 기본' : '폰 핸들 방향: 반대'); }
+  if (k === 'enter' && !started) start();
+  if (k === 'm') { muted = !muted; $('#mute').textContent = muted ? '소리 꺼짐 (M)' : '소리 켜짐 (M)'; if (muted && 'speechSynthesis' in window) speechSynthesis.cancel(); }
+  if (k === '1' && choosing) choose('a');
+  if (k === '2' && choosing) toast('이 선택지는 전시 버전에서 공개됩니다');
+});
+addEventListener('keyup', e => { keys[e.key.toLowerCase()] = false; });
+function next() {
+  if (!started) { start(); return; }
+  if (choosing) choose('a');
+  else { [...skips].forEach(f => f()); if ('speechSynthesis' in window) speechSynthesis.cancel(); }
+}
+function start() {
+  if (started) return; started = true;
+  const s = $('#start'); if (s) s.remove();
+  if ('speechSynthesis' in window) { try { speechSynthesis.speak(new SpeechSynthesisUtterance(' ')); } catch (e) {} }
+  restart();
+}
+$('#go').addEventListener('click', start);
+$('#ltoggle').addEventListener('click', () => { const l = $('#link'); l.classList.toggle('min'); $('#ltoggle').textContent = l.classList.contains('min') ? '열기' : '접기'; });
+
+/* 폰 연결: 노트북이 PeerJS 방을 열고 QR로 phone.html 주소를 보여준다 */
+const lstat = t => { $('#lstat').textContent = t; };
+const ALPHA = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789';
+const mkCode = () => Array.from({ length: 4 }, () => ALPHA[Math.floor(Math.random() * ALPHA.length)]).join('');
+function tapSelect() {
+  if (!started) { start(); return; }
+  if (!choosing) { toast('지금은 고를 선택지가 없습니다'); return; }
+  ray.setFromCamera({ x: 0, y: 0 }, camera);
+  const hit = ray.intersectObjects(panels.filter(m => m.visible))[0];
+  if (!hit) toast('선택지를 화면 가운데에 맞춘 뒤 탭하세요');
+  else if (hit.object.userData.locked) toast('이 선택지는 전시 버전에서 공개됩니다');
+  else choose('a');
+}
+function onPhone(m) {
+  if (!m || typeof m !== 'object') return;
+  if (m.t === 'o') {
+    if (![m.y, m.p, m.r].every(Number.isFinite)) return;
+    const first = !pRaw; pRaw = { y: m.y, p: m.p, r: m.r };
+    if (first) { yawZero = pRaw.y; now('폰으로 둘러보는 중'); }
+  } else if (m.t === 'tap') tapSelect();
+  else if (m.t === 'recenter') { if (pRaw) yawZero = pRaw.y; }
+  else if (m.t === 'next') next();
+  else if (m.t === 'restart') { if (!started) start(); else restart(); }
+  else if (m.t === 'hello') push();
+}
+function setupLink() {
+  const box = $('#link');
+  const ph = new URLSearchParams(location.search).get('peer');
+  const local = !ph && (location.protocol !== 'https:' || /^(localhost|127\.|0\.0\.0\.0|\[::1\])/.test(location.hostname));
+  if (local) $('#lwarn').textContent = '지금 주소는 폰에서 열 수 없습니다. https 주소(GitHub Pages 등)에 올린 뒤 여세요.';
+  if (!window.Peer || !window.qrcode) { lstat('연결 기능 없음'); $('#lwarn').textContent = '연결 라이브러리를 불러오지 못했습니다. 인터넷 연결을 확인하세요. 마우스 조작은 그대로 됩니다.'; return; }
+  const cfg = ph ? { host: ph.split(':')[0], port: +ph.split(':')[1] || 9000, path: '/', secure: location.protocol === 'https:' } : {};
+  let code = null;
+  try { code = sessionStorage.getItem('ttw-code'); } catch (e) {}
+  if (!code) code = mkCode();
+  const open = () => {
+    lstat('연결 준비 중');
+    const peer = new Peer('ttw-' + code, cfg);
+    peer.on('open', () => {
+      try { sessionStorage.setItem('ttw-code', code); } catch (e) {}
+      const base = location.href.split('#')[0].split('?')[0].replace(/[^/]*$/, '');
+      const url = base + 'phone.html?id=' + code + (ph ? '&peer=' + encodeURIComponent(ph) : '');
+      const qr = qrcode(0, 'M'); qr.addData(url); qr.make();
+      $('#qr').src = qr.createDataURL(6, 2); $('#qr').dataset.url = url;
+      $('#lcode').textContent = code;
+      lstat('폰 연결 대기 중');
+    });
+    peer.on('connection', conn => {
+      conn.on('open', () => {
+        if (phone && phone !== conn) { try { phone.close(); } catch (e) {} }
+        phone = conn; pRaw = null; box.classList.add('ok'); lstat('폰 연결됨'); push(); toast('폰이 연결되었습니다');
+      });
+      conn.on('data', d => { if (phone === conn) onPhone(d); });
+      conn.on('close', () => {
+        if (phone !== conn) return;
+        phone = null; pRaw = null; box.classList.remove('ok'); lstat('폰 연결 끊김 · QR을 다시 찍으세요'); now('마우스로 조작 중');
+      });
+    });
+    peer.on('error', e => {
+      if (e.type === 'unavailable-id') { try { peer.destroy(); } catch (x) {} code = mkCode(); open(); }
+      else if (e.type !== 'peer-unavailable') lstat('연결 오류: ' + e.type);
+    });
+    peer.on('disconnected', () => { setTimeout(() => { try { if (!peer.destroyed) peer.reconnect(); } catch (x) {} }, 1500); });
+  };
+  open();
+}
+setupLink();
+
+/* 화면 */
+const resize = () => { renderer.setSize(innerWidth, innerHeight, false); camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix(); };
+addEventListener('resize', resize); resize();
+let last = performance.now();
+renderer.setAnimationLoop(t => {
+  const raw = Math.min(0.25, (t - last) / 1000), dt = Math.min(0.05, raw); last = t;
+  speed += (speedTarget - speed) * Math.min(1, dt * 1.4);
+  for (const s of segs) { s.position.z += speed * dt; if (s.position.z > SEG * 1.5) s.position.z -= SEG * NSEG; }
+  for (const p of props) { p.position.z += speed * dt; if (p.position.z > 15) p.position.z -= GAP * NPROP; }
+  const keySteer = (keys.a || keys.arrowleft ? 1 : 0) - (keys.d || keys.arrowright ? 1 : 0);
+  const want = !steer ? Math.sin(t * 0.0006) * 0.06
+    : keySteer ? keySteer * 1.3
+    : live() ? Math.max(-1.3, Math.min(1.3, pRaw.r * 1.4 * steerSign)) : 0;
+  wheelAngle += (want - wheelAngle) * Math.min(1, dt * 5);
+  wheel.rotation.z = wheelAngle;
+  offX = steer ? Math.max(-2.2, Math.min(2.2, offX + wheelAngle * dt * 1.6)) : offX * (1 - dt);
+  world.position.x = offX;
+  const p = seatPos[seat];
+  camera.position.set(p.x, p.y + Math.sin(t * 0.021) * 0.0025 * (speed / 16), p.z);
+  if (live()) {
+    const k = Math.min(1, raw * 14);
+    yaw = wrap(yaw + wrap(wrap(pRaw.y - yawZero) - yaw) * k);
+    pitch += (Math.max(-1.3, Math.min(1.3, pRaw.p)) - pitch) * k;
+  }
+  camera.rotation.set(pitch, yaw, 0);
+  if (choosing) {
+    ray.setFromCamera({ x: 0, y: 0 }, camera);
+    const hit = ray.intersectObjects(panels)[0];
+    ray.setFromCamera(mouse, camera);
+    const hov = ray.intersectObjects(panels)[0];
+    for (const m of panels) { const on = (hit && hit.object === m) || (hov && hov.object === m); m.scale.setScalar(m.scale.x + ((on && !m.userData.locked ? 1.08 : 1) - m.scale.x) * 0.2); }
+    if (hit && !hit.object.userData.locked) { dwell += raw; if (dwell >= 1.5) choose('a'); }
+    else dwell = Math.max(0, dwell - raw * 2);
+    ring.style.strokeDashoffset = choosing ? RING * (1 - Math.min(1, dwell / 1.5)) : RING;
+  }
+  renderer.render(scene, camera);
+});
+}
+</script>
+</body>
+</html>
