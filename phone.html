@@ -48,7 +48,7 @@ button:disabled{opacity:.45}
 </style>
 </head>
 <body>
-<header><b>Take the Wheel</b><span class="pills"><span id="snd" class="pill">소리 대기</span><span id="stat" class="pill">연결 전</span></span></header>
+<header><b>Take the Wheel</b><span class="pills"><span id="micP" class="pill">마이크 대기</span><span id="snd" class="pill">소리 대기</span><span id="stat" class="pill">연결 전</span></span></header>
 <main id="pad">
   <div id="step">시작 전</div>
   <div id="sub">"머리에 쓰기"를 누른 뒤 머리띠에 끼우세요</div>
@@ -74,12 +74,12 @@ button:disabled{opacity:.45}
 <div id="gate"><div class="card">
   <h1>폰 연결하기</h1>
   <ol>
-    <li>폰 소리를 키우고 아래 버튼을 누릅니다. 센서와 소리가 켜집니다.</li>
+    <li>폰 소리를 키우고 아래 버튼을 누릅니다. 센서, 소리, 마이크가 켜집니다. 허용할지 묻는 창은 모두 허용을 누릅니다.</li>
     <li>"머리에 쓰기"를 눌러 화면을 잠그고, 카메라가 앞을 보도록 머리띠에 가로로 끼웁니다.</li>
     <li>머리에 쓰고 노트북 화면을 바라본 채, 노트북에서 F(정면 맞추기)를 누르고 시작합니다.</li>
-    <li>고개를 돌려 둘러보고, 1.5초 바라보면 고릅니다. 대답은 말로 합니다. 운전은 고개를 좌우로 기울입니다.</li>
+    <li>고개를 돌려 둘러보고, 1.5초 바라보면 고릅니다. 대답은 말로 합니다(이 폰의 마이크가 듣습니다). 운전은 고개를 좌우로 기울입니다.</li>
   </ol>
-  <button id="go" class="main" type="button">센서와 소리 켜고 연결하기</button>
+  <button id="go" class="main" type="button">센서, 소리, 마이크 켜고 연결하기</button>
   <div id="err"></div>
 </div></div>
 
@@ -93,10 +93,10 @@ const q = new URLSearchParams(location.search);
 const ID = q.get('id'), PH = q.get('peer');
 const D = Math.PI / 180;
 let conn = null, peer = null, retryT = null, gotSensor = false, lastSend = 0, wake = null;
-let locked = false, mcall = null, soundOn = false, needTap = false, pressT = 0, link = '연결 전';
+let locked = false, mcall = null, soundOn = false, needTap = false, pressT = 0, link = '연결 전', mic = null, micOn = false;
 const out = $('#out');
 
-const lockLine = () => { $('#lockStat').textContent = link + ' · ' + (soundOn ? '소리 켜짐' : '소리 대기'); };
+const lockLine = () => { $('#lockStat').textContent = link + ' · ' + (soundOn ? '소리 켜짐' : '소리 대기') + ' · ' + (micOn ? '마이크 켜짐' : '마이크 꺼짐'); };
 const stat = (t, cls) => { const e = $('#stat'); e.textContent = t; e.className = 'pill' + (cls ? ' ' + cls : ''); link = t; lockLine(); };
 const err = t => { const e = $('#err'); if (e) e.textContent = t; else if (t) toast(t); };
 let toastT;
@@ -141,13 +141,35 @@ const playOut = () => {
   if (p) p.then(() => { needTap = false; setSound(true); }).catch(() => { needTap = true; setSound(false); });
   else setSound(true);
 };
+/* 마이크: 시연자의 말은 이 폰이 듣는다. 그 소리를 통화에 실어 노트북으로 보내면 노트북의 크롬이 글로 바꾼다.
+   머리에 쓴 뒤에는 허용 창을 누를 수 없으므로 연결할 때 한 번 켜서 계속 켜 둔다. 언제 들을지는 노트북이 정한다.
+   메아리 지우기를 켜서 폰 스피커에서 나는 소리가 마이크로 다시 들어가는 것을 줄인다 */
+const micLive = () => !!(mic && mic.getAudioTracks().some(t => t.readyState === 'live'));
+const setMic = on => {
+  micOn = on; const e = $('#micP');
+  e.textContent = on ? '마이크 켜짐' : '마이크 꺼짐 · 눌러서 켜기'; e.className = 'pill' + (on ? ' ok' : ' bad');
+  lockLine(); send({ t: 'mic', on });
+};
+const openMic = async () => {
+  if (micLive()) return true;
+  const md = navigator.mediaDevices;
+  if (!md || !md.getUserMedia) { setMic(false); return false; }
+  try {
+    mic = await md.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true }, video: false });
+    for (const t of mic.getAudioTracks()) t.addEventListener('ended', () => { if (!micLive()) setMic(false); });
+    setMic(true); return true;
+  } catch (e) { mic = null; setMic(false); return false; }
+};
+/* 마이크가 나중에 켜졌으면 노트북에 알려 통화를 다시 걸게 한다 (통화를 받을 때 마이크를 함께 실어야 하기 때문이다) */
+const remic = async () => { if (await openMic()) send({ t: 'hello' }); else toast('마이크를 켜지 못했습니다. 새로고침한 뒤 허용을 눌러 주세요'); };
+$('#micP').addEventListener('click', () => { if (!micLive()) remic(); });
 const onCall = call => {
   try { if (mcall && mcall !== call) mcall.close(); } catch (e) {}
   mcall = call;
   call.on('stream', s => { if (mcall !== call) return; out.removeAttribute('src'); out.srcObject = s; playOut(); });
   call.on('close', () => { if (mcall === call) { mcall = null; needTap = false; setSound(false); } });
   call.on('error', () => {});
-  try { call.answer(); } catch (e) {}
+  try { if (micLive()) call.answer(mic); else call.answer(); } catch (e) {}
 };
 /* 소리가 막혔으면 화면을 아무 데나 한 번 누를 때 다시 튼다 */
 document.addEventListener('pointerdown', () => { if (needTap && out.srcObject) playOut(); }, true);
@@ -167,7 +189,7 @@ function connect() {
   peer.on('call', onCall);
   peer.on('open', () => {
     const c = peer.connect('ttw-' + ID);
-    c.on('open', () => { conn = c; stat('연결됨', 'ok'); err(''); send({ t: 'mount', on: locked }); send({ t: 'hello' }); });
+    c.on('open', () => { conn = c; stat('연결됨', 'ok'); err(''); send({ t: 'mount', on: locked }); send({ t: 'mic', on: micLive() }); send({ t: 'hello' }); });
     c.on('data', onState);
     c.on('close', () => { if (conn === c) { conn = null; stat('끊김 · 다시 연결 중', 'bad'); retry(); } });
     c.on('error', () => { stat('연결 오류', 'bad'); retry(); });
@@ -216,17 +238,19 @@ $('#go').addEventListener('click', async () => {
     }
   } catch (e) { perm = 'error'; }
   addEventListener('deviceorientation', onOri);
+  const heard = await openMic();   // 마이크 허용 창. 센서 허용 뒤에 묻는다
   try { if (navigator.wakeLock) wake = await navigator.wakeLock.request('screen'); } catch (e) {}
   $('#gate').remove();
   connect();
   setTimeout(() => {
-    if (gotSensor) return;
-    toast(perm === 'granted' ? '센서 값이 들어오지 않습니다. https 주소인지 확인하세요' : '센서 권한이 없습니다. 새로고침 후 허용하세요');
+    if (!gotSensor) toast(perm === 'granted' ? '센서 값이 들어오지 않습니다. https 주소인지 확인하세요' : '센서 권한이 없습니다. 새로고침 후 허용하세요');
+    else if (!heard) toast('마이크가 꺼져 있습니다. 위의 "마이크 꺼짐"을 눌러 허용하세요');
   }, 2500);
 });
 document.addEventListener('visibilitychange', async () => {
   if (document.visibilityState === 'visible' && navigator.wakeLock && !wake) { try { wake = await navigator.wakeLock.request('screen'); } catch (e) {} }
   if (document.visibilityState === 'visible' && out.srcObject && out.paused) playOut();
+  if (document.visibilityState === 'visible' && mic && !micLive()) remic();   // 다른 앱에 다녀오면 마이크가 꺼질 수 있다
   if (document.visibilityState === 'hidden') wake = null;
 });
 $('#pad').addEventListener('click', () => { send({ t: 'tap' }); if (navigator.vibrate) navigator.vibrate(25); });
