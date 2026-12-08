@@ -3,88 +3,101 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
-<title>Take the Wheel 컨트롤러</title>
+<title>Take the Wheel 폰</title>
 <style>
 :root{color-scheme:dark;--ink:#f3f5fa;--quiet:#a9b2c6;--accent:#5ab8ff;--bg:#0e1322;--card:#182035}
 *{box-sizing:border-box;min-width:0;-webkit-tap-highlight-color:transparent}
 html,body{margin:0;height:100%;background:var(--bg);color:var(--ink);font:16px/1.5 -apple-system,"Apple SD Gothic Neo","Malgun Gothic",sans-serif;overflow:hidden;overscroll-behavior:none;user-select:none;-webkit-user-select:none}
 @media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
-body{display:flex;flex-direction:column;padding:env(safe-area-inset-top) 0 env(safe-area-inset-bottom);height:100dvh}
+body{display:flex;flex-direction:column;padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);height:100dvh}
 header{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:14px 16px}
+.pills{display:flex;gap:6px;flex-wrap:wrap;justify-content:flex-end}
 .pill{font-size:13px;padding:5px 10px;border-radius:999px;background:var(--card);color:var(--quiet)}
 .pill.ok{background:#1f5f3a;color:#c9f7d8}.pill.bad{background:#5f2a1f;color:#ffd9cf}
 #pad{flex:1;position:relative;margin:0 12px;border-radius:18px;background:var(--card);display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;padding:20px;touch-action:manipulation;overflow:hidden}
 #pad:active{background:#1f2a45}
 #step{font-size:13px;color:var(--accent);font-weight:600}
-#sub{font-size:19px;line-height:1.45;margin:8px 0 18px;min-height:56px;max-width:22em}
+#sub{font-size:19px;line-height:1.45;margin:8px 0 18px;min-height:56px;max-width:22em;word-break:keep-all}
 #hint{font-size:14px;color:var(--quiet)}
 #cross{width:64px;height:64px;margin:18px 0;flex:none}
-body.typing #cross{display:none}
-/* 말하기 칸: 말할 차례에만 나타난다. 글자 크기 16px 이상이어야 아이폰이 화면을 확대하지 않는다 */
-#say{display:flex;gap:8px;padding:10px 12px 0}
-#say[hidden]{display:none}
-#draft{flex:1;font:inherit;font-size:17px;line-height:1.4;padding:10px 12px;border-radius:12px;border:1px solid rgba(255,255,255,.25);background:#0b1020;color:var(--ink);resize:none;user-select:text;-webkit-user-select:text}
-#draft:focus-visible{outline:2px solid var(--accent);outline-offset:1px}
-#say button{flex:none;padding:0 16px}
-footer{display:grid;grid-template-columns:1.4fr 1fr 1fr;gap:8px;padding:12px}
+#wearRow{padding:12px 12px 0}
+#wearRow button{width:100%;min-height:56px;font-size:17px}
+footer{display:grid;grid-template-columns:1.4fr 1fr 1fr;gap:8px;padding:8px 12px 12px}
 button{font:inherit;font-size:15px;font-weight:600;min-height:48px;border:0;border-radius:12px;background:var(--card);color:var(--ink)}
 button:focus-visible{outline:3px solid #fff;outline-offset:2px}
 button.main{background:var(--accent);color:#06121f}
 button:disabled{opacity:.45}
-#toast{position:fixed;left:50%;top:70px;transform:translateX(-50%);background:#000c;padding:8px 14px;border-radius:999px;font-size:14px;opacity:0;transition:opacity .3s;pointer-events:none;max-width:calc(100% - 24px);text-align:center}
+#toast{position:fixed;left:50%;top:70px;transform:translateX(-50%);background:#000c;padding:8px 14px;border-radius:999px;font-size:14px;opacity:0;transition:opacity .3s;pointer-events:none;max-width:calc(100% - 24px);text-align:center;z-index:7}
 #toast.on{opacity:1}
-#gate{position:fixed;inset:0;background:var(--bg);display:grid;place-items:center;padding:24px;z-index:5}
-#gate .card{max-width:380px}
+#gate{position:fixed;inset:0;background:var(--bg);display:grid;place-items:center;padding:24px;z-index:5;overflow:auto}
+#gate .card{max-width:400px}
 #gate h1{font-size:28px;line-height:1.15;margin:0 0 10px}
-#gate p{color:var(--quiet);margin:0 0 12px}
 #gate ol{color:var(--quiet);margin:0 0 18px;padding-left:20px}
+#gate li{margin-bottom:6px}
 #gate button{width:100%}
 #err{color:#ffb4a3;font-size:14px;margin-top:12px}
+/* 머리에 쓴 동안: 화면을 검게 하고 터치를 막는다. 가운데 단추를 2초 누르고 있어야 풀린다 */
+#lock{position:fixed;inset:0;z-index:6;background:#000;color:#6b7386;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:8px;text-align:center;padding:24px;touch-action:none}
+#lock[hidden]{display:none}
+#lock b{font-size:20px;color:#9aa3b8}
+#lock p{margin:0;font-size:14px}
+#unlock{position:relative;width:104px;height:104px;min-height:0;margin-top:18px;border-radius:50%;background:#10141f;border:2px solid #2a3145;color:#9aa3b8;font-size:13px;line-height:1.35;overflow:hidden;touch-action:none}
+#unlock i{position:absolute;left:0;bottom:0;width:100%;height:0;background:#1f5f3a}
+#unlock span{position:relative}
+#unlock.press i{height:100%;transition:height 2s linear}
 </style>
 </head>
 <body>
-<header><b>Take the Wheel</b><span id="stat" class="pill">연결 전</span></header>
+<header><b>Take the Wheel</b><span class="pills"><span id="snd" class="pill">소리 대기</span><span id="stat" class="pill">연결 전</span></span></header>
 <main id="pad">
   <div id="step">시작 전</div>
-  <div id="sub">노트북 화면을 보면서 폰을 들고 둘러보세요</div>
+  <div id="sub">"머리에 쓰기"를 누른 뒤 머리띠에 끼우세요</div>
   <svg id="cross" viewBox="0 0 64 64" aria-hidden="true"><circle cx="32" cy="32" r="26" fill="none" stroke="#5ab8ff" stroke-width="3"/><circle cx="32" cy="32" r="4" fill="#fff"/></svg>
-  <div id="hint">화면을 탭하면 가운데 있는 것을 고릅니다</div>
+  <div id="hint">손에 들고 쓸 때는 이곳을 탭하면 화면 가운데 있는 것을 고릅니다</div>
 </main>
-<form id="say" hidden>
-  <textarea id="draft" rows="2" maxlength="300" enterkeyhint="send" autocomplete="off" aria-label="하고 싶은 말"></textarea>
-  <button id="send" class="main" type="submit" disabled>말하기</button>
-</form>
+<div id="wearRow"><button id="wear" class="main" type="button">머리에 쓰기 (화면 잠금)</button></div>
 <footer>
-  <button id="recenter" class="main" type="button">정면 맞추기</button>
+  <button id="recenter" type="button">정면 맞추기</button>
   <button id="next" type="button">다음</button>
   <button id="restart" type="button">처음부터</button>
 </footer>
 <div id="toast"></div>
+<audio id="out" playsinline></audio>
+
+<div id="lock" hidden>
+  <b>머리에 쓰는 중</b>
+  <p id="lockStat">연결 전</p>
+  <p>화면 터치는 잠겨 있습니다</p>
+  <button id="unlock" type="button"><i></i><span>2초 누르면<br>잠금 해제</span></button>
+</div>
 
 <div id="gate"><div class="card">
-  <h1>폰으로 조작하기</h1>
+  <h1>폰 연결하기</h1>
   <ol>
-    <li>폰을 세로로 세워 눈앞에 들고 몸을 돌리면 노트북 화면이 따라 돕니다.</li>
-    <li>고를 것을 화면 가운데에 맞추고 탭하거나 1.5초 바라보면 고릅니다.</li>
-    <li>말할 차례가 되면 아래에 입력 칸이 나옵니다. 키보드의 마이크를 누르면 말로도 적을 수 있습니다.</li>
-    <li>운전석에서는 폰을 핸들처럼 좌우로 기울입니다.</li>
+    <li>폰 소리를 키우고 아래 버튼을 누릅니다. 센서와 소리가 켜집니다.</li>
+    <li>"머리에 쓰기"를 눌러 화면을 잠그고, 카메라가 앞을 보도록 머리띠에 가로로 끼웁니다.</li>
+    <li>머리에 쓰고 노트북 화면을 바라본 채, 노트북에서 F(정면 맞추기)를 누르고 시작합니다.</li>
+    <li>고개를 돌려 둘러보고, 1.5초 바라보면 고릅니다. 대답은 말로 합니다. 운전은 고개를 좌우로 기울입니다.</li>
   </ol>
-  <button id="go" class="main" type="button">센서 켜고 연결하기</button>
+  <button id="go" class="main" type="button">센서와 소리 켜고 연결하기</button>
   <div id="err"></div>
 </div></div>
 
 <script src="./peerjs.min.js"></script>
 <script type="importmap">{"imports":{"three":"./three.module.min.js"}}</script>
 <script type="module">
-import { Quaternion, Euler, Vector3 } from 'three';
+import { Quaternion, Euler } from 'three';
 {
 const $ = s => document.querySelector(s);
 const q = new URLSearchParams(location.search);
 const ID = q.get('id'), PH = q.get('peer');
 const D = Math.PI / 180;
-let conn = null, peer = null, retryT = null, gotSensor = false, lastSend = 0, wake = null, inputOn = false, lastDraft = 0, draftT = 0;
+let conn = null, peer = null, retryT = null, gotSensor = false, lastSend = 0, wake = null;
+let locked = false, mcall = null, soundOn = false, needTap = false, pressT = 0, link = '연결 전';
+const out = $('#out');
 
-const stat = (t, cls) => { const e = $('#stat'); e.textContent = t; e.className = 'pill' + (cls ? ' ' + cls : ''); };
+const lockLine = () => { $('#lockStat').textContent = link + ' · ' + (soundOn ? '소리 켜짐' : '소리 대기'); };
+const stat = (t, cls) => { const e = $('#stat'); e.textContent = t; e.className = 'pill' + (cls ? ' ' + cls : ''); link = t; lockLine(); };
 const err = t => { const e = $('#err'); if (e) e.textContent = t; else if (t) toast(t); };
 let toastT;
 const toast = t => { const e = $('#toast'); e.textContent = t; e.classList.add('on'); clearTimeout(toastT); toastT = setTimeout(() => e.classList.remove('on'), 2200); };
@@ -93,19 +106,51 @@ const send = m => { if (conn && conn.open) { try { conn.send(m); } catch (e) {} 
 if (!ID) err('연결 코드가 없습니다. 노트북 화면의 QR을 다시 찍어 주세요.');
 if (!window.isSecureContext) err('https 주소가 아니라서 센서가 작동하지 않을 수 있습니다.');
 
-/* 폰 방향 → 카메라 방향 (three.js DeviceOrientationControls 방식) */
-const zee = new Vector3(0, 0, 1), eu = new Euler(), out = new Euler(), q0 = new Quaternion(), qq = new Quaternion();
+/* 폰 방향 → 카메라 방향 (three.js DeviceOrientationControls 방식). 앞은 폰 뒷면(카메라)이 향한 쪽이다.
+   폰을 가로로 끼워 화면이 돌아가도 값이 튀지 않도록 화면 회전은 보정하지 않는다.
+   머리띠에 어떤 각도로 끼워졌는지는 노트북이 "정면 맞추기" 때 기준으로 잡아서 빼 준다 */
+const eu = new Euler(), cam = new Euler(), qq = new Quaternion();
 const q1 = new Quaternion(-Math.sqrt(0.5), 0, 0, Math.sqrt(0.5));
-const screenAngle = () => (screen.orientation && typeof screen.orientation.angle === 'number') ? screen.orientation.angle : (window.orientation || 0);
 const onOri = e => {
   if (e.alpha == null && e.beta == null) return;
   gotSensor = true;
   eu.set((e.beta || 0) * D, (e.alpha || 0) * D, -(e.gamma || 0) * D, 'YXZ');
-  qq.setFromEuler(eu); qq.multiply(q1); qq.multiply(q0.setFromAxisAngle(zee, -screenAngle() * D));
-  out.setFromQuaternion(qq, 'YXZ');
+  qq.setFromEuler(eu); qq.multiply(q1);
+  cam.setFromQuaternion(qq, 'YXZ');
   const t = performance.now();
-  if (t - lastSend > 33) { lastSend = t; send({ t: 'o', y: out.y, p: out.x, r: out.z }); }
+  if (t - lastSend > 33) { lastSend = t; send({ t: 'o', y: cam.y, p: cam.x, r: cam.z }); }
 };
+
+/* 소리: 노트북이 영상 소리, 기사 목소리, 주행 소리를 통화처럼 보내 준다. 받아서 그대로 튼다.
+   아이폰은 사람이 화면을 누른 순간에 시작한 소리만 허락하므로, 연결 버튼을 누를 때 소리 없는 파일을 한 번 틀어 둔다 */
+const setSound = on => {
+  soundOn = on; const e = $('#snd');
+  e.textContent = on ? '소리 켜짐' : needTap ? '소리: 화면을 한 번 누르세요' : '소리 대기';
+  e.className = 'pill' + (on ? ' ok' : needTap ? ' bad' : '');
+  lockLine(); send({ t: 'sound', on });
+};
+const silence = () => {
+  const n = 2205, b = new ArrayBuffer(44 + n * 2), v = new DataView(b), w = (o, s) => { for (let i = 0; i < s.length; i++) v.setUint8(o + i, s.charCodeAt(i)); };
+  w(0, 'RIFF'); v.setUint32(4, 36 + n * 2, true); w(8, 'WAVEfmt '); v.setUint32(16, 16, true); v.setUint16(20, 1, true); v.setUint16(22, 1, true);
+  v.setUint32(24, 22050, true); v.setUint32(28, 44100, true); v.setUint16(32, 2, true); v.setUint16(34, 16, true); w(36, 'data'); v.setUint32(40, n * 2, true);
+  return URL.createObjectURL(new Blob([b], { type: 'audio/wav' }));
+};
+const unlockSound = () => { try { out.src = silence(); const p = out.play(); if (p) p.catch(() => {}); } catch (e) {} };
+const playOut = () => {
+  const p = out.play();
+  if (p) p.then(() => { needTap = false; setSound(true); }).catch(() => { needTap = true; setSound(false); });
+  else setSound(true);
+};
+const onCall = call => {
+  try { if (mcall && mcall !== call) mcall.close(); } catch (e) {}
+  mcall = call;
+  call.on('stream', s => { if (mcall !== call) return; out.removeAttribute('src'); out.srcObject = s; playOut(); });
+  call.on('close', () => { if (mcall === call) { mcall = null; needTap = false; setSound(false); } });
+  call.on('error', () => {});
+  try { call.answer(); } catch (e) {}
+};
+/* 소리가 막혔으면 화면을 아무 데나 한 번 누를 때 다시 튼다 */
+document.addEventListener('pointerdown', () => { if (needTap && out.srcObject) playOut(); }, true);
 
 const cfg = () => {
   if (!PH) return {};
@@ -119,9 +164,10 @@ function connect() {
   try { if (peer) peer.destroy(); } catch (e) {}
   stat('연결 중');
   peer = new Peer(cfg());
+  peer.on('call', onCall);
   peer.on('open', () => {
     const c = peer.connect('ttw-' + ID);
-    c.on('open', () => { conn = c; stat('연결됨', 'ok'); err(''); send({ t: 'hello' }); });
+    c.on('open', () => { conn = c; stat('연결됨', 'ok'); err(''); send({ t: 'mount', on: locked }); send({ t: 'hello' }); });
     c.on('data', onState);
     c.on('close', () => { if (conn === c) { conn = null; stat('끊김 · 다시 연결 중', 'bad'); retry(); } });
     c.on('error', () => { stat('연결 오류', 'bad'); retry(); });
@@ -134,47 +180,35 @@ function connect() {
 }
 const retry = () => { clearTimeout(retryT); retryT = setTimeout(connect, 3000); };
 
-/* 말하기 칸 */
-const form = $('#say'), draft = $('#draft'), sendBtn = $('#send');
-const setInput = (on, ph) => {
-  if (on === inputOn) { if (on && ph) draft.placeholder = ph; return; }
-  inputOn = on; form.hidden = !on; document.body.classList.toggle('typing', on);
-  if (on) { draft.value = ''; draft.placeholder = ph || ''; sendBtn.disabled = true; }
-  else draft.blur();
-};
-const sendDraft = () => { lastDraft = performance.now(); send({ t: 'draft', text: draft.value }); };
-draft.addEventListener('input', () => {
-  sendBtn.disabled = !draft.value.trim();
-  clearTimeout(draftT);
-  if (performance.now() - lastDraft > 120) sendDraft(); else draftT = setTimeout(sendDraft, 130);   // 노트북 화면에 쓰는 글이 따라 보인다
-});
-const speak = () => {
-  const t = draft.value.trim(); if (!t) return;
-  clearTimeout(draftT);
-  if (!(conn && conn.open)) { toast('연결이 끊겼습니다. 잠시 후 다시 눌러 주세요'); return; }
-  send({ t: 'say', text: t }); draft.value = ''; sendBtn.disabled = true; draft.blur();
-  if (navigator.vibrate) navigator.vibrate(25);
-};
-form.addEventListener('submit', e => { e.preventDefault(); speak(); });
-draft.addEventListener('keydown', e => { if (e.key === 'Enter' && !e.shiftKey && !e.isComposing && e.keyCode !== 229) { e.preventDefault(); speak(); } });
-
 function onState(m) {
   if (!m || typeof m !== 'object') return;
   if (m.t === 'toast') { toast(String(m.text || '')); return; }
   if (m.t !== 'state') return;
   $('#step').textContent = m.step >= 0 ? `${m.step + 1}/5 ${m.stepName || ''}` : '시작 전';
-  $('#sub').textContent = m.subOn ? (m.who ? m.who + ': ' : '') + (m.sub || '') : (m.mode === 'video' ? '영상 재생 중' : '');
-  $('#hint').textContent = m.step < 0 ? '화면을 탭하면 시작합니다'
+  $('#sub').textContent = m.subOn ? (m.who ? m.who + ': ' : '') + (m.sub || '') : (m.mode === 'video' ? '영상 재생 중' : m.step < 0 ? '"머리에 쓰기"를 누른 뒤 머리띠에 끼우세요' : '');
+  $('#hint').textContent = m.step < 0 ? '노트북에서 시작하기를 누르면 시작합니다'
     : m.mode === 'video' ? '노트북 화면을 보세요. "다음"을 누르면 건너뜁니다'
-    : m.input ? '아래 칸에 적고 "말하기"를 누르세요'
+    : m.input ? '지금 말로 대답하세요'
     : m.mode === 'wait' ? '운전기사가 생각하는 중입니다'
-    : m.choosing ? '고를 것을 화면 가운데에 맞추고 탭하세요'
-    : m.steer ? '폰을 세워 들고 핸들처럼 좌우로 기울이세요'
-    : '폰을 세워 들고 몸을 돌려 둘러보세요';
-  setInput(!!m.input, m.ph);
+    : m.choosing ? '고를 것을 화면 가운데에 맞추고 1.5초 바라보세요'
+    : m.steer ? '고개(손에 들었으면 폰)를 좌우로 기울여 운전하세요'
+    : '고개를 돌려 둘러보세요';
 }
 
+/* 머리에 쓰기: 화면을 잠그고 노트북에 알린다. 노트북은 이때부터 고개 움직임을 키워서 받는다 */
+const setLock = on => {
+  locked = on; $('#lock').hidden = !on; $('#unlock').classList.remove('press'); clearTimeout(pressT);
+  send({ t: 'mount', on });
+  if (!on) toast('잠금을 풀었습니다');
+};
+$('#wear').addEventListener('click', () => setLock(true));
+const unlockBtn = $('#unlock'), letGo = () => { clearTimeout(pressT); unlockBtn.classList.remove('press'); };
+unlockBtn.addEventListener('pointerdown', e => { e.preventDefault(); letGo(); unlockBtn.classList.add('press'); pressT = setTimeout(() => setLock(false), 2000); });
+for (const ev of ['pointerup', 'pointercancel', 'pointerleave']) unlockBtn.addEventListener(ev, letGo);
+$('#lock').addEventListener('contextmenu', e => e.preventDefault());
+
 $('#go').addEventListener('click', async () => {
+  unlockSound();   // 누른 바로 그 순간에 해야 한다. 아래 권한 창을 기다린 뒤에 하면 막힌다
   let perm = 'granted';
   try {
     if (typeof DeviceOrientationEvent !== 'undefined' && typeof DeviceOrientationEvent.requestPermission === 'function') {
@@ -192,9 +226,10 @@ $('#go').addEventListener('click', async () => {
 });
 document.addEventListener('visibilitychange', async () => {
   if (document.visibilityState === 'visible' && navigator.wakeLock && !wake) { try { wake = await navigator.wakeLock.request('screen'); } catch (e) {} }
+  if (document.visibilityState === 'visible' && out.srcObject && out.paused) playOut();
   if (document.visibilityState === 'hidden') wake = null;
 });
-$('#pad').addEventListener('click', () => { if (document.activeElement === draft) { draft.blur(); return; } send({ t: 'tap' }); if (navigator.vibrate) navigator.vibrate(25); });
+$('#pad').addEventListener('click', () => { send({ t: 'tap' }); if (navigator.vibrate) navigator.vibrate(25); });
 $('#recenter').addEventListener('click', () => { send({ t: 'recenter' }); toast('정면을 다시 맞췄습니다'); });
 $('#next').addEventListener('click', () => send({ t: 'next' }));
 $('#restart').addEventListener('click', () => send({ t: 'restart' }));
